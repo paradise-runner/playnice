@@ -46,7 +46,7 @@ The screen comes from `@xterm/headless`, so playnice sees what xterm.js sees.
 
 - Sessions live in a background daemon behind `~/.playnice/daemon.sock` (mode 0600). There is no authentication: any process running as your user can drive your terminals.
 - `daemon.json`, `daemon.pid` and `daemon.log` sit beside the socket.
-- Sessions die with the daemon: `playnice daemon stop`, or 12 hours after the last session and client disappear.
+- Sessions die with the daemon: `playnice daemon stop`, 12 hours after the last session and client disappear, or one hour after the last client call on that session or a listing (`--session-ttl-ms` on the daemon, `0` disables). App output and connected clients do not keep a session alive.
 - A CLI and daemon from different builds cannot talk. The mismatch closes all sessions and starts a fresh daemon.
 - Nothing survives a reboot; there is no session history to replay. Scrollback is 2000 lines per session.
 - PNGs written by `shot` default to `~/.playnice/screenshots/` and are never deleted by playnice.
