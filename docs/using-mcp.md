@@ -29,7 +29,7 @@ Set `PLAYNICE_HOME` in the server's environment to isolate sessions (a per-proje
 
 | Tool | What it does |
 | --- | --- |
-| `terminal_open` | Start a program (or `$SHELL`) in a pty. Returns the first screen. Default 100x30. |
+| `terminal_open` | Start a program (or `$SHELL`) in a pty. Returns the first screen. Default 100x30. Call `terminal_close` when done; an unused session expires after an hour. |
 | `terminal_send` | Type text and press Enter. Returns the settled screen. |
 | `terminal_type` | Type without Enter. |
 | `terminal_paste` | Deliver text as one bracketed paste. |
@@ -52,6 +52,7 @@ Set `PLAYNICE_HOME` in the server's environment to isolate sessions (a per-proje
 3. Act once: `terminal_send`, `terminal_key`, `terminal_click`.
 4. Read the screenshot in the *same* response. Do not send another action before looking; the result already tells you whether the screen changed.
 5. When an action is slow (build, network, watcher), use `terminal_wait` with `text`, `regex` or `idleMs` instead of repeating snapshots.
+6. Close sessions you opened with `terminal_close`; the daemon expires untouched sessions after an hour anyway.
 
 ## Reading a screenshot
 

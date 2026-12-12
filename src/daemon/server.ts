@@ -12,22 +12,30 @@ export interface DaemonOptions {
   home: string;
   /** Exit when idle with no sessions. 0 disables. Default 12h. */
   idleMs?: number;
+  /** Close sessions no client has used for this long. 0 disables. Default 1h. */
+  sessionTtlMs?: number;
   log?: (message: string) => void;
   /** Called once close() has fully finished — the process must exit. */
   onClosed?: () => void;
 }
 
 const DEFAULT_IDLE_MS = 12 * 60 * 60 * 1000;
+const DEFAULT_SESSION_TTL_MS = 60 * 60 * 1000;
 
 export class DaemonServer {
   readonly startedAt = Date.now();
   readonly registry = new SessionRegistry();
   private readonly clients = new Set<net.Socket>();
+  private readonly touchedAt = new Map<string, number>();
+  private readonly sessionTtlMs: number;
   private server?: net.Server;
   private idleTimer?: NodeJS.Timeout;
+  private sessionTimer?: NodeJS.Timeout;
   private closing = false;
 
-  constructor(private readonly options: DaemonOptions) {}
+  constructor(private readonly options: DaemonOptions) {
+    this.sessionTtlMs = options.sessionTtlMs ?? DEFAULT_SESSION_TTL_MS;
+  }
 
   private log(message: string): void {
     const line = `${new Date().toISOString()} ${message}\n`;
@@ -81,6 +89,7 @@ export class DaemonServer {
     }
 
     this.scheduleIdleCheck();
+    this.scheduleSessionCheck();
     this.log(`listening on ${path} (pid ${process.pid}, version ${VERSION})`);
   }
 
@@ -135,6 +144,9 @@ export class DaemonServer {
       return;
     }
     const response: DaemonResponse = { id: request.id, ok: true };
+    const p = (request.params ?? {}) as Record<string, unknown>;
+    const id = typeof p.id === "string" ? p.id : undefined;
+    this.touch(id);
     try {
       const result = await this.dispatch(request.method, request.params);
       response.result = result ?? null;
@@ -146,6 +158,7 @@ export class DaemonServer {
       };
       this.log(`${request.method} failed: ${response.error.message}`);
     }
+    this.touch(id);
     if (socket.destroyed) return;
     socket.write(`${JSON.stringify(response)}\n`);
     if (request.method === "shutdown") {
@@ -280,8 +293,37 @@ export class DaemonServer {
 
   private listSessions(): SessionSummary[] {
     const sessions = this.registry.list();
+    const now = Date.now();
+    for (const session of sessions) if (this.sessionTtlMs > 0) this.touchedAt.set(session.id, now);
     this.scheduleIdleCheck();
     return sessions;
+  }
+
+  private touch(id: string | undefined): void {
+    if (id && this.sessionTtlMs > 0) this.touchedAt.set(id, Date.now());
+  }
+
+  /** Abandoned sessions must not run forever just because their app prints. */
+  private scheduleSessionCheck(): void {
+    const ttlMs = this.sessionTtlMs;
+    if (!Number.isFinite(ttlMs) || ttlMs <= 0 || this.closing || this.sessionTimer) return;
+    this.sessionTimer = setTimeout(async () => {
+      this.sessionTimer = undefined;
+      const now = Date.now();
+      for (const [id, touched] of this.touchedAt) {
+        if (now - touched < ttlMs) continue;
+        this.touchedAt.delete(id);
+        if (!this.registry.has(id)) continue;
+        try {
+          await this.registry.close(id);
+          this.log(`closed session ${id}: no client use for ${ttlMs}ms`);
+        } catch (error) {
+          this.log(`could not close expired session ${id}: ${String(error)}`);
+        }
+      }
+      this.scheduleSessionCheck();
+    }, Math.max(100, Math.min(ttlMs, 60_000)));
+    this.sessionTimer.unref?.();
   }
 
   private session(p: Record<string, unknown>): Session {
@@ -321,6 +363,8 @@ export class DaemonServer {
     if (this.closing) return;
     this.closing = true;
     if (this.idleTimer) clearTimeout(this.idleTimer);
+    if (this.sessionTimer) clearTimeout(this.sessionTimer);
+    this.touchedAt.clear();
     await this.registry.closeAll();
     for (const socket of this.clients) socket.destroy();
     this.clients.clear();

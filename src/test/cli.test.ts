@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { after } from "node:test";
 import { fileURLToPath } from "node:url";
+import { DaemonClient } from "../daemon/client.js";
+import { DaemonServer } from "../daemon/server.js";
 
 const CLI = fileURLToPath(new URL("../cli/index.js", import.meta.url));
 const HOME = mkdtempSync(join(tmpdir(), "playnice-cli-"));
@@ -137,6 +139,40 @@ test("cli: full session lifecycle over the daemon", async (t) => {
     assert.match(run.stderr, /closed/);
     const list = await cli(["ls", "--json"]);
     assert.deepEqual(JSON.parse(list.stdout), []);
+  });
+
+  await t.test("an unused session expires, but a client call refreshes its TTL", async () => {
+    const ttlHome = mkdtempSync(join(tmpdir(), "playnice-ttl-"));
+    const daemon = new DaemonServer({ home: ttlHome, sessionTtlMs: 600, log: () => {} });
+    let client: DaemonClient | undefined;
+    try {
+      await daemon.listen();
+      client = await DaemonClient.connect({ home: ttlHome, autoStart: false });
+      const opened = await client.call("open", {
+        id: "ttl",
+        command: "/bin/sh",
+        args: ["-c", "echo ready; sleep 999"],
+      });
+      const pid = opened.summary.pid;
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      await client.call("snapshot", { id: "ttl" });
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      assert.equal(daemon.registry.has("ttl"), true, "client use must refresh the TTL");
+      const deadline = Date.now() + 5000;
+      while (daemon.registry.has("ttl") && Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      assert.equal(daemon.registry.has("ttl"), false, "an untouched session must expire");
+      assert.throws(
+        () => process.kill(pid, 0),
+        (error: NodeJS.ErrnoException) => error.code === "ESRCH",
+        "the child must be gone, not just unlisted",
+      );
+    } finally {
+      client?.close();
+      await daemon.close();
+      rmSync(ttlHome, { recursive: true, force: true });
+    }
   });
 
   await t.test("daemon stop is clean: no process, no socket", async () => {

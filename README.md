@@ -85,6 +85,7 @@ Sessions persist in a daemon, shared by the CLI and MCP. Coordinates are 0-based
 - **Not a test framework:** no assertion DSL, no runner integration.
 - **Emulation:** no inline images (sixel/kitty), no clipboard reads, SGR-1006 mouse only.
 - **Settling is a heuristic:** spinners never settle — the header says `settled=false`; use `wait`.
+- **Sessions expire:** an hour without a client call closes the session and its child (`--session-ttl-ms 0` disables).
 - **Local only:** Unix socket, no auth, one user. No network, no telemetry.
 - **Not Windows:** paths exist, untested.
 

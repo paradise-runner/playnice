@@ -43,7 +43,7 @@ State lives in `~/.playnice` (override with `PLAYNICE_HOME`):
 | `daemon.log` | Timestamped daemon events and RPC errors. |
 | `screenshots/` | Default output of `playnice shot`. |
 
-The daemon exits after 12 hours with no sessions and no connected clients (`--idle-ms` to change), or immediately on `playnice daemon stop`. Both paths terminate children and remove the socket.
+The daemon exits after 12 hours with no sessions and no connected clients (`--idle-ms` to change), or immediately on `playnice daemon stop`. It also closes any session no client has used for an hour (`--session-ttl-ms` on the daemon, `0` disables); app output and an open client connection do not count as use. Both shutdown paths terminate children and remove the socket.
 
 ## A session
 

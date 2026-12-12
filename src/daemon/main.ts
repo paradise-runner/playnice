@@ -8,6 +8,7 @@ import { DaemonServer, stderrLog } from "./server.js";
 interface Args {
   home: string;
   idleMs?: number;
+  sessionTtlMs?: number;
   foreground: boolean;
 }
 
@@ -17,6 +18,7 @@ function parseArgs(argv: string[]): Args {
     const arg = argv[i];
     if (arg === "--home" || arg === "--dir") args.home = argv[++i] ?? args.home;
     else if (arg === "--idle-ms") args.idleMs = Number(argv[++i]);
+    else if (arg === "--session-ttl-ms") args.sessionTtlMs = Number(argv[++i]);
     else if (arg === "--foreground" || arg === "-f") args.foreground = true;
     else if (arg === "--version" || arg === "-v") {
       process.stdout.write(`${VERSION}\n`);
@@ -35,7 +37,13 @@ const exit = () => {
   exiting = true;
   process.exit(0);
 };
-const server = new DaemonServer({ home: args.home, idleMs: args.idleMs, log, onClosed: exit });
+const server = new DaemonServer({
+  home: args.home,
+  idleMs: args.idleMs,
+  sessionTtlMs: args.sessionTtlMs,
+  log,
+  onClosed: exit,
+});
 
 process.on("uncaughtException", (error) => {
   const message = `uncaught exception: ${error.stack ?? error.message}`;
