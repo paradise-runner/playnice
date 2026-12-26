@@ -122,7 +122,8 @@ The exit code is the command's (124 on timeout). For one-shot CLI checks.`,
   daemon: `playnice daemon <start|stop|status|log>
 
 The daemon owns the ptys so sessions survive across CLI calls and are shared
-with the MCP server. It starts automatically.`,
+with the MCP server. It starts automatically.
+start accepts --session-ttl-ms N and --idle-ms N for a daemon it spawns.`,
   mcp: `playnice mcp
 
 Run an MCP server on stdio that exposes the same actions as tools.
@@ -699,7 +700,19 @@ async function cmdDaemon(argv: string[], home: string | undefined): Promise<numb
     }
   }
   if (sub === "start") {
-    const c = await DaemonClient.connect({ home });
+    const daemonArgs: string[] = [];
+    for (let i = 1; i < argv.length; i++) {
+      const arg = argv[i];
+      if (arg !== "--session-ttl-ms" && arg !== "--idle-ms") throw new UsageError(`unknown option: ${arg}`);
+      const raw = argv[++i];
+      const value = raw?.trim();
+      const n = value ? Number(value) : NaN;
+      if (!Number.isFinite(n) || n < 0) {
+        throw new UsageError(`${arg} needs a non-negative number of milliseconds (0 disables)`);
+      }
+      daemonArgs.push(arg, String(n));
+    }
+    const c = await DaemonClient.connect({ home, daemonArgs });
     const info = await c.call("ping", {});
     process.stdout.write(`running · pid ${info.pid} · v${info.version}\n${info.home}\n`);
     c.close();
