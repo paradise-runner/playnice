@@ -175,6 +175,31 @@ test("cli: full session lifecycle over the daemon", async (t) => {
     }
   });
 
+  await t.test("a session without an explicit id expires too", async () => {
+    const ttlHome = mkdtempSync(join(tmpdir(), "playnice-ttl-auto-"));
+    const daemon = new DaemonServer({ home: ttlHome, sessionTtlMs: 150, log: () => {} });
+    let client: DaemonClient | undefined;
+    try {
+      await daemon.listen();
+      client = await DaemonClient.connect({ home: ttlHome, autoStart: false });
+      const opened = await client.call("open", {
+        command: "/bin/sh",
+        args: ["-c", "echo ready; sleep 999"],
+      });
+      const autoId = opened.summary.id;
+      assert.equal(daemon.registry.has(autoId), true);
+      const deadline = Date.now() + 5000;
+      while (daemon.registry.has(autoId) && Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      assert.equal(daemon.registry.has(autoId), false, "an auto-id session must expire");
+    } finally {
+      client?.close();
+      await daemon.close();
+      rmSync(ttlHome, { recursive: true, force: true });
+    }
+  });
+
   await t.test("daemon stop is clean: no process, no socket", async () => {
     const running = await cli(["daemon", "status"]);
     assert.equal(running.code, 0, running.stderr);

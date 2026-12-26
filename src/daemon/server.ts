@@ -147,8 +147,9 @@ export class DaemonServer {
     const p = (request.params ?? {}) as Record<string, unknown>;
     const id = typeof p.id === "string" ? p.id : undefined;
     this.touch(id);
+    let result: unknown;
     try {
-      const result = await this.dispatch(request.method, request.params);
+      result = await this.dispatch(request.method, request.params);
       response.result = result ?? null;
     } catch (error) {
       response.ok = false;
@@ -158,7 +159,7 @@ export class DaemonServer {
       };
       this.log(`${request.method} failed: ${response.error.message}`);
     }
-    this.touch(id);
+    if (response.ok) this.touch(this.sessionIdOf(result) ?? id);
     if (socket.destroyed) return;
     socket.write(`${JSON.stringify(response)}\n`);
     if (request.method === "shutdown") {
@@ -300,7 +301,13 @@ export class DaemonServer {
   }
 
   private touch(id: string | undefined): void {
-    if (id && this.sessionTtlMs > 0) this.touchedAt.set(id, Date.now());
+    if (id && this.sessionTtlMs > 0 && this.registry.has(id)) this.touchedAt.set(id, Date.now());
+  }
+
+  /** Server-assigned ids surface in open/close results as `summary.id`. */
+  private sessionIdOf(result: unknown): string | undefined {
+    const summary = (result as { summary?: { id?: unknown } } | undefined)?.summary;
+    return typeof summary?.id === "string" ? summary.id : undefined;
   }
 
   /** Abandoned sessions must not run forever just because their app prints. */

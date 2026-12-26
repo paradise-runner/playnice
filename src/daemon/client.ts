@@ -30,6 +30,8 @@ export interface ClientOptions {
   autoStart?: boolean;
   /** How long to wait for the daemon to come up. Default 15s. */
   startTimeoutMs?: number;
+  /** Extra flags passed to the daemon when this client spawns it. */
+  daemonArgs?: string[];
 }
 
 /**
@@ -89,7 +91,7 @@ export class DaemonClient {
         const socket = await openSocket(path);
         return new DaemonClient(socket, { home });
       } catch {
-        if (!spawned) spawned = await tryStartDaemon(home);
+        if (!spawned) spawned = await tryStartDaemon(home, options.daemonArgs ?? []);
         await sleep(25);
       }
     }
@@ -220,7 +222,7 @@ const LOCK_STALE_MS = 10_000;
  * Spawn the daemon, guarding against two clients racing to do it (which would
  * leave one of them listening on an unlinked socket: invisible but alive).
  */
-async function tryStartDaemon(home: string): Promise<boolean> {
+async function tryStartDaemon(home: string, extraArgs: string[] = []): Promise<boolean> {
   ensureHome(home);
   const lock = join(home, "starting.lock");
   try {
@@ -241,7 +243,7 @@ async function tryStartDaemon(home: string): Promise<boolean> {
     } catch {
       return false;
     }
-    return tryStartDaemon(home);
+    return tryStartDaemon(home, extraArgs);
   }
 
   try {
@@ -251,7 +253,7 @@ async function tryStartDaemon(home: string): Promise<boolean> {
         `playnice ${VERSION} is not built: ${DAEMON_ENTRY} is missing. Run \`npm run build\`.`,
       );
     }
-    const child = spawn(process.execPath, [DAEMON_ENTRY, "--home", home], {
+    const child = spawn(process.execPath, [DAEMON_ENTRY, "--home", home, ...extraArgs], {
       detached: true,
       stdio: "ignore",
       env: { ...process.env, PLAYNICE_HOME: home },

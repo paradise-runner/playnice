@@ -12,13 +12,22 @@ interface Args {
   foreground: boolean;
 }
 
+function parseMs(flag: string, raw: string | undefined): number {
+  const value = raw?.trim();
+  const n = value ? Number(value) : NaN;
+  if (!Number.isFinite(n) || n < 0) {
+    throw new Error(`${flag} needs a non-negative number of milliseconds (0 disables)`);
+  }
+  return n;
+}
+
 function parseArgs(argv: string[]): Args {
   const args: Args = { home: homeDir(), foreground: false };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--home" || arg === "--dir") args.home = argv[++i] ?? args.home;
     else if (arg === "--idle-ms") args.idleMs = Number(argv[++i]);
-    else if (arg === "--session-ttl-ms") args.sessionTtlMs = Number(argv[++i]);
+    else if (arg === "--session-ttl-ms") args.sessionTtlMs = parseMs(arg, argv[++i]);
     else if (arg === "--foreground" || arg === "-f") args.foreground = true;
     else if (arg === "--version" || arg === "-v") {
       process.stdout.write(`${VERSION}\n`);
@@ -28,7 +37,13 @@ function parseArgs(argv: string[]): Args {
   return args;
 }
 
-const args = parseArgs(process.argv.slice(2));
+let args: Args;
+try {
+  args = parseArgs(process.argv.slice(2));
+} catch (error) {
+  process.stderr.write(`playnice: ${error instanceof Error ? error.message : String(error)}\n`);
+  process.exit(1);
+}
 ensureHome(args.home);
 const log = args.foreground ? stderrLog : undefined;
 let exiting = false;

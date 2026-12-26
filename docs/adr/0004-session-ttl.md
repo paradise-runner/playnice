@@ -8,5 +8,5 @@ The daemon records the last client call for each session and closes sessions unu
 
 - Children of abandoned sessions are terminated instead of running indefinitely.
 - A session left open for later work is gone after an hour; reopen it, or raise/disable the TTL for that daemon.
-- The daemon is started by clients without flags, so the default applies unless it is started manually with `--session-ttl-ms`.
+- Clients spawn the daemon without flags, so the default applies unless it is started with `playnice daemon start --session-ttl-ms N` (or `--session-ttl-ms` on the daemon entry point).
 - Testing needs real process-lifecycle assertions: the child must be gone, not merely unlisted.
